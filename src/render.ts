@@ -312,20 +312,24 @@ export class Renderer {
     const card = page.createDiv({ cls: "apollo-card apollo-coach" });
     const head = card.createDiv({ cls: "apollo-coach-head" });
     head.createDiv({ cls: "apollo-coach-title", text: "✨ Coach" });
-    if (canRun) {
-      const b = head.createEl("button", { cls: "apollo-btn", text: this.p.coachBusy ? "Thinking…" : "✨ Coach me", attr: { title: "A short check-in on today so far and your recent trend, with what to do next" } });
-      b.disabled = this.p.coachBusy;
-      b.onclick = () => { void this.p.runCoach("manual"); };
-    }
+    if (this.p.coachBusy) head.createDiv({ cls: "apollo-muted", text: "Thinking… (about 20 seconds)" });
     if (entries[0]) card.createDiv({ cls: "apollo-asked", text: meta(entries[0]) });
     if (this.p.coachError) card.createDiv({ cls: "apollo-error", text: this.p.coachError });
     const body = card.createDiv({ cls: "apollo-coach-body" });
     if (this.p.coachBusy) body.addClass("is-busy");
     if (this.p.coachBusy && !entries.length) body.setText("Reading your last few weeks… (about 20 seconds)");
     else if (entries[0]) void MarkdownRenderer.render(this.p.app, entries[0].text, body, "", comp);
-    else body.setText(s.coachDaily ? `A check-in about yesterday shows up here every morning after ${s.coachTime} (when Obsidian is open). Or tap ✨ Coach me.` : "Tap ✨ Coach me for a check-in on your habits.");
+    else body.setText(s.coachDaily ? `A check-in about yesterday shows up here every morning after ${s.coachTime} (when Obsidian is open). Or tap ✨ Coach me below.` : "Tap ✨ Coach me below for a check-in on your habits.");
     if (canRun) {
       const qs = card.createDiv({ cls: "apollo-qs" });
+      // The main action comes first and looks like one.
+      const main = qs.createEl("button", {
+        cls: "apollo-q is-primary",
+        text: "✨ Coach me",
+        attr: { title: "Get a short check-in: how today is going, your recent trend, and what to do next" },
+      });
+      main.disabled = this.p.coachBusy;
+      main.onclick = () => { void this.p.runCoach("manual"); };
       for (const q of QUESTIONS) {
         const b = qs.createEl("button", { cls: "apollo-q", text: q.label });
         b.disabled = this.p.coachBusy;

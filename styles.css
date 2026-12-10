@@ -83,8 +83,7 @@
 /* coach */
 .apollo-coach-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .apollo-coach-title { font-weight: 600; }
-.apollo .apollo-coach-head button.apollo-btn { margin-left: auto; }
-.apollo button.apollo-btn { border-radius: 999px; padding: 4px 14px; height: auto; font-size: var(--font-ui-small); }
+.apollo button.apollo-btn { cursor: pointer; border-radius: 999px; padding: 4px 14px; height: auto; font-size: var(--font-ui-small); }
 .apollo-coach-body p { margin: 0.35em 0; }
 .apollo-coach-body { line-height: 1.55; }
 .apollo-history { margin-top: 8px; font-size: var(--font-ui-small); }
@@ -176,6 +175,9 @@
 .apollo button.apollo-q:hover:not(:disabled) { border-color: var(--interactive-accent); box-shadow: 0 0 0 3px hsla(var(--interactive-accent-hsl), .15); }
 .apollo button.apollo-q:disabled { opacity: .5; }
 .apollo button.apollo-q.is-chat { border-style: dashed; }
+/* ✨ Coach me: the main action, filled with the theme's accent so it reads as a button */
+.apollo button.apollo-q.is-primary { background: var(--interactive-accent); border-color: var(--interactive-accent); color: var(--text-on-accent); font-weight: 600; padding: 4px 14px; }
+.apollo button.apollo-q.is-primary:hover:not(:disabled) { background: var(--interactive-accent-hover); border-color: var(--interactive-accent-hover); box-shadow: 0 0 0 3px hsla(var(--interactive-accent-hsl), .3); }
 .apollo-chat-modal { width: min(680px, 92vw); }
 .apollo-chat { display: flex; flex-direction: column; gap: 10px; }
 .apollo-chat-list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; min-height: 140px; overflow-y: auto; padding: 2px; }
