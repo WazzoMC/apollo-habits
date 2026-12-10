@@ -1,12 +1,11 @@
 import { Component, MarkdownRenderer, moment, setIcon } from "obsidian";
-import type { Moment } from "moment";
 import type ApolloPlugin from "./main";
 import { heatmap, lineChart } from "./charts";
 import {
   average, bestStreak, counts, DayState, firstDay, goalText, habitState, isDone, key, minFor, minProgress,
   minState, pct, rate, scheduled, series, streak, value, weekdayInsight,
 } from "./stats";
-import { CoachEntry, Habit } from "./types";
+import { CoachEntry, Habit, Moment } from "./types";
 import { QUESTIONS } from "./coach";
 
 export interface PageState { day: string; range: number; photo: number; msg: number; picker: boolean; pickMonth: string; /** null = always the current year (moves on by itself at New Year) */ year: number | null }

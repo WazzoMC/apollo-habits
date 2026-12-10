@@ -1,3 +1,8 @@
+import type { moment } from "obsidian";
+
+/** Moment's date type, taken from Obsidian's bundled moment so no extra types package is needed. */
+export type Moment = ReturnType<typeof moment>;
+
 export type HabitType = "check" | "number";
 
 export interface Habit {

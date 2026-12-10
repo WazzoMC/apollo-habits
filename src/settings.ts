@@ -1,21 +1,9 @@
-import { AbstractInputSuggest, App, Modal, Notice, Platform, PluginSettingTab, Setting, TFolder, moment } from "obsidian";
+import { App, Modal, Notice, Platform, PluginSettingTab, Setting, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionList, moment } from "obsidian";
 import type ApolloPlugin from "./main";
 import { makeId } from "./store";
 import { daysText, goalText } from "./stats";
 import { DEFAULT_STYLE, isLocal, PROVIDER_NAMES, runAI } from "./coach";
 import { AIProvider, Habit, LOCAL_DEFAULTS } from "./types";
-
-class FolderSuggest extends AbstractInputSuggest<TFolder> {
-  constructor(app: App, private input: HTMLInputElement, private onPick: (v: string) => void) { super(app, input); }
-  getSuggestions(q: string): TFolder[] {
-    const s = q.toLowerCase();
-    return this.app.vault.getAllLoadedFiles()
-      .filter((f): f is TFolder => f instanceof TFolder && f.path !== "/" && f.path.toLowerCase().includes(s))
-      .slice(0, 50);
-  }
-  renderSuggestion(f: TFolder, el: HTMLElement) { el.setText(f.path); }
-  selectSuggestion(f: TFolder) { this.input.value = f.path; this.onPick(f.path); this.close(); }
-}
 
 export class HabitModal extends Modal {
   private h: Habit;
@@ -76,160 +64,218 @@ export class HabitModal extends Modal {
 }
 
 class ConfirmModal extends Modal {
-  constructor(app: App, private msg: string, private ok: () => void) { super(app); }
+  constructor(app: App, private msg: string, private ok: () => void, private cancelled?: () => void) { super(app); }
+  private done = false;
   onOpen() {
     this.contentEl.createEl("p", { text: this.msg });
     new Setting(this.contentEl)
       .addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
-      .addButton((b) => b.setDestructive().setButtonText("Remove").onClick(() => { this.ok(); this.close(); }));
+      .addButton((b) => b.setDestructive().setButtonText("Remove").onClick(() => { this.done = true; this.ok(); this.close(); }));
   }
+  onClose() { if (!this.done) this.cancelled?.(); }
 }
+
+type SettingsRecord = Record<string, unknown>;
+
+/** Settings that change which other settings show up, or their descriptions. */
+const STRUCTURAL = new Set(["coachEnabled", "aiProvider", "coachNotes", "coachDaily"]);
 
 export class ApolloSettingTab extends PluginSettingTab {
   constructor(app: App, private plugin: ApolloPlugin) { super(app, plugin); }
 
-  display() {
-    const { containerEl } = this;
+  getControlValue(key: string): unknown {
+    const v = (this.plugin.settings as unknown as SettingsRecord)[key];
+    return key === "localCtx" ? String(v) : v;
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
     const p = this.plugin;
-    containerEl.empty();
-    containerEl.addClass("apollo-settings");
-
-    // ── Habits ──
-    new Setting(containerEl).setName("Habits").setHeading();
-    const list = containerEl.createDiv({ cls: "apollo-habit-list" });
-    const habits = p.store.data.habits;
-    if (!habits.length) list.createDiv({ cls: "apollo-muted", text: "No habits yet." });
-    habits.forEach((h, i) => {
-      const bits = [h.type === "check" ? "tick box" : "number", goalText(h), daysText(h), h.minimum ? "⭐ minimum" : ""].filter(Boolean);
-      new Setting(list).setName(`${h.icon}  ${h.name}`).setDesc(bits.join(" · "))
-        .addExtraButton((b) => b.setIcon("arrow-up").setTooltip("Move up").setDisabled(i === 0).onClick(() => { p.store.moveHabit(h.id, -1); this.display(); }))
-        .addExtraButton((b) => b.setIcon("arrow-down").setTooltip("Move down").setDisabled(i === habits.length - 1).onClick(() => { p.store.moveHabit(h.id, 1); this.display(); }))
-        .addExtraButton((b) => b.setIcon("pencil").setTooltip("Edit").onClick(() => new HabitModal(p, h, () => this.display()).open()))
-        .addExtraButton((b) => b.setIcon("trash-2").setTooltip("Remove").onClick(() =>
-          new ConfirmModal(this.app, `Remove ${h.icon} ${h.name}? Its history is deleted too.`, () => { p.store.removeHabit(h.id); this.display(); }).open()));
-    });
-    new Setting(containerEl).addButton((b) => b.setCta().setButtonText("+ Add habit").onClick(() => new HabitModal(p, null, () => this.display()).open()));
-
-    // ── Page ──
-    new Setting(containerEl).setName("Page").setHeading();
-    new Setting(containerEl).setName("Photos folder").setDesc("A random photo from this folder sits at the top of the page. Click it for another. Empty = no photo.")
-      .addSearch((s) => {
-        s.setPlaceholder("Folder").setValue(p.settings.photosFolder).onChange(async (v) => { p.settings.photosFolder = v.trim(); await p.saveSettings(); });
-        new FolderSuggest(this.app, s.inputEl, (v) => { p.settings.photosFolder = v; void p.saveSettings(); });
-      });
-    new Setting(containerEl).setName("Messages folder").setDesc("Notes in this folder: every line is one short message, shown on the page. Click it for another. Empty = none.")
-      .addSearch((s) => {
-        s.setPlaceholder("Folder").setValue(p.settings.messagesFolder).onChange(async (v) => { p.settings.messagesFolder = v.trim(); await p.saveSettings(); });
-        new FolderSuggest(this.app, s.inputEl, (v) => { p.settings.messagesFolder = v; void p.saveSettings(); });
-      });
-    new Setting(containerEl).setName("Data file").setDesc("Your habits and log live in this JSON file in your vault. Changing it starts from that file (a new one is created if missing).")
-      .addText((t) => t.setValue(p.settings.dataFile).onChange(async (v) => { p.settings.dataFile = v.trim() || "Apollo/habits.json"; await p.saveSettings(); }))
-      .addButton((b) => b.setButtonText("Load").onClick(async () => { await p.store.flush(); await p.store.load(p.settings.dataFile); new Notice("Apollo: data file loaded"); this.display(); }));
-    const BLOCK = "```apollo\n```";
-    const homeDesc = createFragment((f) => {
-      f.appendText("Paste this into any note (e.g. your homepage) for the small version: status, streak, today's habits and the week. Write ");
-      f.createEl("code", { text: "```apollo full" });
-      f.appendText(" on the first line instead to show the whole page in a note.");
-      f.createEl("pre", { cls: "apollo-snippet" }).createEl("code", { text: BLOCK });
-    });
-    new Setting(containerEl).setName("Home view").setDesc(homeDesc)
-      .addButton((b) => b.setButtonText("Copy").onClick(() => {
-        void navigator.clipboard.writeText(BLOCK).then(() => new Notice("Copied. Paste it into your note."));
-      }));
-
-    // ── Coach ──
-    new Setting(containerEl).setName("Coach (AI)").setHeading();
-    new Setting(containerEl).setName("Turn on the coach")
-      .setDesc("An AI reads your last few weeks of habits and writes short messages on the page, answers questions and chats. Nothing else from your vault is sent (unless you turn on daily notes below).")
-      .addToggle((t) => t.setValue(p.settings.coachEnabled).onChange(async (v) => { p.settings.coachEnabled = v; await p.saveSettings(); this.display(); }));
-    if (!p.settings.coachEnabled) return;
-
-    const prov = p.settings.aiProvider;
-    new Setting(containerEl).setName("AI")
-      .setDesc(isLocal(prov)
-        ? "🔒 Local: runs on your own computer. Nothing leaves it."
-        : `☁️ ${PROVIDER_NAMES[prov]} runs on this computer but sends the data to ${prov === "claude" ? "Anthropic" : "OpenAI"} using the account you're logged into. Desktop only.`)
-      .addDropdown((d) => {
-        (Object.keys(PROVIDER_NAMES) as AIProvider[]).forEach((k) => d.addOption(k, PROVIDER_NAMES[k]));
-        d.setValue(prov).onChange(async (v) => {
-          const next = v as AIProvider;
-          // Swap in the right default address/model when moving between local servers.
-          if (isLocal(next)) {
-            const knownUrls = Object.values(LOCAL_DEFAULTS).map((x) => x.url);
-            if (!p.settings.localUrl || knownUrls.includes(p.settings.localUrl)) p.settings.localUrl = LOCAL_DEFAULTS[next].url;
-            if (next === "ollama" && !p.settings.localModel) p.settings.localModel = LOCAL_DEFAULTS.ollama.model;
-          }
-          p.settings.aiProvider = next;
-          await p.saveSettings();
-          this.display();
-        });
-      });
-
-    if (!isLocal(prov) && !Platform.isDesktopApp) {
-      containerEl.createDiv({ cls: "apollo-muted", text: `${PROVIDER_NAMES[prov]} runs in a terminal on a computer, so it's not available on this device. Messages it wrote still show up on the page. A local server on your network works here.` });
-    }
-
-    if (prov === "claude" || prov === "codex") {
-      const isClaude = prov === "claude";
-      new Setting(containerEl).setName(`${PROVIDER_NAMES[prov]} path`).setDesc("Leave empty to find it automatically (works for the usual installs on Mac and Linux).")
-        .addText((t) => t.setPlaceholder("auto").setValue(isClaude ? p.settings.claudePath : p.settings.codexPath)
-          .onChange(async (v) => { if (isClaude) p.settings.claudePath = v.trim(); else p.settings.codexPath = v.trim(); await p.saveSettings(); }));
-      new Setting(containerEl).setName("Model").setDesc(isClaude ? "Optional, e.g. sonnet or opus. Empty = Claude Code's default." : "Optional. Empty = Codex's default.")
-        .addText((t) => t.setPlaceholder("default").setValue(p.settings.coachModel).onChange(async (v) => { p.settings.coachModel = v.trim(); await p.saveSettings(); }));
-    } else {
-      new Setting(containerEl).setName("Server address")
-        .setDesc(prov === "ollama" ? "Ollama's address. Default: http://localhost:11434" : "The server's OpenAI-compatible address. LM Studio: http://localhost:1234/v1")
-        .addText((t) => t.setPlaceholder(LOCAL_DEFAULTS[prov].url).setValue(p.settings.localUrl).onChange(async (v) => { p.settings.localUrl = v.trim(); await p.saveSettings(); }));
-      new Setting(containerEl).setName("Model")
-        .setDesc(prov === "ollama" ? "Must be pulled first (ollama pull <name>). 8 GB: qwen3.5:4b · old/slow laptop: qwen3.5:2b · 16 GB+: qwen3.5:9b or gemma4:e4b" : "The model id shown in your server. Empty = whatever is loaded.")
-        .addText((t) => t.setPlaceholder(prov === "ollama" ? "qwen3.5:4b" : "auto").setValue(p.settings.localModel).onChange(async (v) => { p.settings.localModel = v.trim(); await p.saveSettings(); }));
-      if (prov === "ollama") {
-        new Setting(containerEl).setName("Context size").setDesc("How much text the model can read at once. Bigger needs more memory. 8192 fits 8 GB with a 4B model; lower it if answers fail.")
-          .addDropdown((d) => { for (const n of [4096, 8192, 16384, 32768]) d.addOption(String(n), String(n)); d.setValue(String(p.settings.localCtx)).onChange(async (v) => { p.settings.localCtx = Number(v); await p.saveSettings(); }); });
+    const s = p.settings as unknown as SettingsRecord;
+    let v: unknown = typeof value === "string" ? value.trim() : value;
+    if (key === "localCtx") v = Number(value);
+    if (key === "dataFile" && !v) v = "Apollo/habits.json";
+    if (key === "aiProvider") {
+      const next = v as AIProvider;
+      // Swap in the right default address/model when moving between local servers.
+      if (isLocal(next)) {
+        const knownUrls = Object.values(LOCAL_DEFAULTS).map((x) => x.url);
+        if (!p.settings.localUrl || knownUrls.includes(p.settings.localUrl)) p.settings.localUrl = LOCAL_DEFAULTS[next].url;
+        if (next === "ollama" && !p.settings.localModel) p.settings.localModel = LOCAL_DEFAULTS.ollama.model;
       }
     }
+    s[key] = v;
+    await p.saveSettings();
+    if (STRUCTURAL.has(key)) this.update();
+    else this.refreshDomState();
+  }
 
-    new Setting(containerEl).setName("Check the connection").setDesc("Sends a tiny test message to the AI you picked.")
-      .addButton((b) => b.setButtonText("Test").onClick(async () => {
-        b.setDisabled(true).setButtonText("Testing…");
-        try {
-          const out = await runAI(p, "Reply with exactly: Apollo coach is ready.", "(no data, this is a connection test)", 90000);
-          new Notice(`✅ ${PROVIDER_NAMES[p.settings.aiProvider]}: ${out.slice(0, 80)}`, 8000);
-        } catch (e) { new Notice("❌ " + (e as Error).message, 12000); }
-        b.setDisabled(false).setButtonText("Test");
-      }));
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const p = this.plugin;
+    const set = () => p.settings;
+    const habits = p.store.data.habits;
+    const coachOn = () => set().coachEnabled;
+    const using = (...ps: AIProvider[]) => () => set().coachEnabled && ps.includes(set().aiProvider);
+    const prov = set().aiProvider;
+    const BLOCK = "```apollo\n```";
 
-    new Setting(containerEl).setName("Morning message").setDesc("Once a day, after this time, the coach writes about yesterday. Obsidian has to be open (it catches up when you open it).")
-      .addToggle((t) => t.setValue(p.settings.coachDaily).onChange(async (v) => { p.settings.coachDaily = v; await p.saveSettings(); }))
-      .addText((t) => { t.setPlaceholder("05:00").setValue(p.settings.coachTime).onChange(async (v) => { if (/^\d{1,2}:\d{2}$/.test(v.trim())) { p.settings.coachTime = v.trim(); await p.saveSettings(); } }); t.inputEl.addClass("apollo-small-input"); });
-    new Setting(containerEl).setName("Days of history").setDesc("How many days of habits the coach reads.")
-      .addSlider((s) => s.setLimits(7, 60, 1).setValue(p.settings.coachDays).onChange(async (v) => { p.settings.coachDays = v; await p.saveSettings(); }));
-    const style = new Setting(containerEl).setName("How the coach writes")
-      .setDesc("These are the coach's writing rules. Change them however you like; Reset brings back the default (warm opener, then Win · Worth watching · Today).");
-    style.addTextArea((t) => {
-      t.setValue(p.settings.coachStyle.trim() || DEFAULT_STYLE).onChange(async (v) => {
-        p.settings.coachStyle = v.trim() === DEFAULT_STYLE ? "" : v;
-        await p.saveSettings();
-      });
-      t.inputEl.rows = 8;
-      t.inputEl.addClass("apollo-style-input");
-    });
-    style.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip("Reset to default").onClick(async () => {
-      p.settings.coachStyle = "";
-      await p.saveSettings();
-      this.display();
-    }));
-    new Setting(containerEl).setName("Read my daily notes")
-      .setDesc("Also gives the coach your last few daily notes (journal, to-dos, timetable; empty template parts are stripped), so it can see how you actually spent your time. " + (isLocal(prov) ? "With a local AI they stay on your computer." : `They're sent through ${PROVIDER_NAMES[prov]} like the habit data. Pick a local AI above to keep them on your computer.`))
-      .addToggle((t) => t.setValue(p.settings.coachNotes).onChange(async (v) => { p.settings.coachNotes = v; await p.saveSettings(); this.display(); }));
-    if (p.settings.coachNotes) {
-      new Setting(containerEl).setName("Days of daily notes").setDesc("How many of the most recent daily notes it reads." + (isLocal(prov) ? " Small local models do better with 3–5." : ""))
-        .addSlider((s) => s.setLimits(1, 14, 1).setValue(p.settings.notesDays).onChange(async (v) => { p.settings.notesDays = v; await p.saveSettings(); }));
-      new Setting(containerEl).setName("Daily notes folder").setDesc("Empty = use the folder and date format from Obsidian's Daily notes settings.")
-        .addSearch((s) => {
-          s.setPlaceholder("auto").setValue(p.settings.notesFolder).onChange(async (v) => { p.settings.notesFolder = v.trim(); await p.saveSettings(); });
-          new FolderSuggest(this.app, s.inputEl, (v) => { p.settings.notesFolder = v; void p.saveSettings(); });
-        });
-    }
+    const habitList: SettingDefinitionList = {
+      type: "list",
+      heading: "Habits",
+      emptyState: "No habits yet. Add one with +.",
+      addItem: { name: "Add habit", action: () => new HabitModal(p, null, () => this.update()).open() },
+      onReorder: (from, to) => { p.store.reorderHabit(from, to); this.update(); },
+      onDelete: (i) => {
+        const h = p.store.data.habits[i];
+        if (!h) return;
+        new ConfirmModal(this.app, `Remove ${h.icon} ${h.name}? Its history is deleted too.`,
+          () => { p.store.removeHabit(h.id); this.update(); },
+          () => this.update()).open();
+      },
+      items: habits.map((h) => ({
+        name: `${h.icon}  ${h.name}`,
+        desc: [h.type === "check" ? "tick box" : "number", goalText(h), daysText(h), h.minimum ? "⭐ minimum" : ""].filter(Boolean).join(" · "),
+        action: () => new HabitModal(p, h, () => this.update()).open(),
+      })),
+    };
+
+    const page: SettingDefinitionGroup = {
+      type: "group",
+      heading: "Page",
+      items: [
+        { name: "Photos folder", desc: "A random photo from this folder sits at the top of the page. Click it for another. Empty = no photo.", control: { type: "folder", key: "photosFolder", placeholder: "Folder" } },
+        { name: "Messages folder", desc: "Notes in this folder: every line is one short message, shown on the page. Click it for another. Empty = none.", control: { type: "folder", key: "messagesFolder", placeholder: "Folder" } },
+        {
+          name: "Data file",
+          desc: "Your habits and log live in this JSON file in your vault. Change the path, then press Load to switch to that file (a new one is created if missing).",
+          render: (setting) => {
+            let path = set().dataFile;
+            setting.addText((t) => t.setValue(path).onChange((v) => { path = v.trim(); }));
+            setting.addButton((b) => b.setButtonText("Load").onClick(async () => {
+              set().dataFile = path || "Apollo/habits.json";
+              await p.saveSettings();
+              await p.store.flush();
+              await p.store.load(set().dataFile);
+              new Notice("Apollo: data file loaded");
+              this.update();
+            }));
+          },
+        },
+        {
+          name: "Home view",
+          desc: createFragment((f) => {
+            f.appendText("Paste this into any note (e.g. your homepage) for the small version: status, streak, today's habits and the week. Write ");
+            f.createEl("code", { text: "```apollo full" });
+            f.appendText(" on the first line instead to show the whole page in a note.");
+            f.createEl("pre", { cls: "apollo-snippet" }).createEl("code", { text: BLOCK });
+          }),
+          render: (setting) => {
+            setting.addButton((b) => b.setButtonText("Copy").onClick(async () => {
+              await navigator.clipboard.writeText(BLOCK);
+              new Notice("Copied. Paste it into your note.");
+            }));
+          },
+        },
+      ],
+    };
+
+    const coach: SettingDefinitionGroup = {
+      type: "group",
+      heading: "Coach (AI)",
+      items: [
+        { name: "Turn on the coach", desc: "An AI reads your last few weeks of habits and writes short messages on the page, answers questions and chats. Nothing else from your vault is sent (unless you turn on daily notes below).", control: { type: "toggle", key: "coachEnabled" } },
+        {
+          name: "AI",
+          desc: isLocal(prov)
+            ? "🔒 Local: runs on your own computer. Nothing leaves it."
+            : `☁️ ${PROVIDER_NAMES[prov]} runs on this computer but sends the data to ${prov === "claude" ? "Anthropic" : "OpenAI"} using the account you're logged into. Desktop only.`,
+          visible: coachOn,
+          control: { type: "dropdown", key: "aiProvider", options: PROVIDER_NAMES },
+        },
+        {
+          name: "Not available on this device",
+          desc: `${PROVIDER_NAMES[prov]} runs in a terminal on a computer, so it can't run here. Messages it wrote still show up on the page. A local server on your network works here.`,
+          visible: () => coachOn() && !isLocal(set().aiProvider) && !Platform.isDesktopApp,
+        },
+        { name: "Claude Code path", desc: "Leave empty to find it automatically (works for the usual installs on Mac and Linux).", visible: using("claude"), control: { type: "text", key: "claudePath", placeholder: "auto" } },
+        { name: "Codex path", desc: "Leave empty to find it automatically (works for the usual installs on Mac and Linux).", visible: using("codex"), control: { type: "text", key: "codexPath", placeholder: "auto" } },
+        { name: "Model", desc: "Optional, e.g. sonnet or opus for Claude Code. Empty = the tool's default.", visible: using("claude", "codex"), control: { type: "text", key: "coachModel", placeholder: "default" } },
+        {
+          name: "Server address",
+          desc: prov === "openai" ? "The server's OpenAI-compatible address. LM Studio: http://localhost:1234/v1" : "Ollama's address. Default: http://localhost:11434",
+          visible: using("ollama", "openai"),
+          control: { type: "text", key: "localUrl", placeholder: prov === "openai" ? LOCAL_DEFAULTS.openai.url : LOCAL_DEFAULTS.ollama.url },
+        },
+        {
+          name: "Local model",
+          desc: prov === "openai"
+            ? "The model id shown in your server. Empty = whatever is loaded."
+            : "Must be pulled first (ollama pull <name>). 8 GB: qwen3.5:4b · old/slow laptop: qwen3.5:2b · 16 GB+: qwen3.5:9b or gemma4:e4b",
+          visible: using("ollama", "openai"),
+          control: { type: "text", key: "localModel", placeholder: prov === "openai" ? "auto" : "qwen3.5:4b" },
+        },
+        {
+          name: "Context size",
+          desc: "How much text the model can read at once. Bigger needs more memory. 8192 fits 8 GB with a 4B model; lower it if answers fail.",
+          visible: using("ollama"),
+          control: { type: "dropdown", key: "localCtx", options: { "4096": "4096", "8192": "8192", "16384": "16384", "32768": "32768" } },
+        },
+        {
+          name: "Check the connection",
+          desc: "Sends a tiny test message to the AI you picked.",
+          visible: coachOn,
+          render: (setting) => {
+            setting.addButton((b) => b.setButtonText("Test").onClick(async () => {
+              b.setDisabled(true).setButtonText("Testing…");
+              try {
+                const out = await runAI(p, "Reply with exactly: Apollo coach is ready.", "(no data, this is a connection test)", 90000);
+                new Notice(`✅ ${PROVIDER_NAMES[set().aiProvider]}: ${out.slice(0, 80)}`, 8000);
+              } catch (e) {
+                new Notice("❌ " + (e as Error).message, 12000);
+              }
+              b.setDisabled(false).setButtonText("Test");
+            }));
+          },
+        },
+        { name: "Morning message", desc: "Once a day, after the time below, the coach writes about yesterday. Obsidian has to be open (it catches up when you open it).", visible: coachOn, control: { type: "toggle", key: "coachDaily" } },
+        {
+          name: "Morning time",
+          desc: "24-hour time, e.g. 05:00.",
+          visible: () => coachOn() && set().coachDaily,
+          control: { type: "text", key: "coachTime", placeholder: "05:00", validate: (v: string) => (/^\d{1,2}:\d{2}$/.test(v.trim()) ? undefined : "Use HH:MM, e.g. 05:00") },
+        },
+        { name: "Days of history", desc: "How many days of habits the coach reads.", visible: coachOn, control: { type: "slider", key: "coachDays", min: 7, max: 60, step: 1 } },
+        {
+          name: "How the coach writes",
+          desc: "The coach's writing rules. Change them however you like; ↺ brings back the default (warm opener, then Win · Worth watching · Today).",
+          visible: coachOn,
+          render: (setting) => {
+            setting.addTextArea((t) => {
+              t.setValue(set().coachStyle.trim() || DEFAULT_STYLE).onChange(async (v) => {
+                set().coachStyle = v.trim() === DEFAULT_STYLE ? "" : v;
+                await p.saveSettings();
+              });
+              t.inputEl.rows = 8;
+              t.inputEl.addClass("apollo-style-input");
+            });
+            setting.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip("Reset to default").onClick(async () => {
+              set().coachStyle = "";
+              await p.saveSettings();
+              this.update();
+            }));
+          },
+        },
+        {
+          name: "Read my daily notes",
+          desc: "Also gives the coach your last few daily notes (journal, to-dos, timetable; empty template parts are stripped), so it can see how you actually spent your time. "
+            + (isLocal(prov) ? "With a local AI they stay on your computer." : `They're sent through ${PROVIDER_NAMES[prov]} like the habit data. Pick a local AI above to keep them on your computer.`),
+          visible: coachOn,
+          control: { type: "toggle", key: "coachNotes" },
+        },
+        { name: "Days of daily notes", desc: "How many of the most recent daily notes it reads." + (isLocal(prov) ? " Small local models do better with 3–5." : ""), visible: () => coachOn() && set().coachNotes, control: { type: "slider", key: "notesDays", min: 1, max: 14, step: 1 } },
+        { name: "Daily notes folder", desc: "Empty = use the folder and date format from Obsidian's Daily notes settings.", visible: () => coachOn() && set().coachNotes, control: { type: "folder", key: "notesFolder", placeholder: "auto" } },
+      ],
+    };
+
+    return [habitList, page, coach];
   }
 }

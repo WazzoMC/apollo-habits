@@ -1,6 +1,5 @@
 import { moment } from "obsidian";
-import type { Moment } from "moment";
-import { ApolloData, DATE, Habit, LogValue } from "./types";
+import { ApolloData, DATE, Habit, LogValue, Moment } from "./types";
 
 export type DayState = "future" | "before" | "off" | "done" | "open" | "miss" | "logged" | "empty";
 

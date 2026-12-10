@@ -1,8 +1,7 @@
 import { moment, Platform, requestUrl, RequestUrlResponse, TFile } from "obsidian";
-import type { Moment } from "moment";
 import type ApolloPlugin from "./main";
 import { bestStreak, counts, daysText, firstDay, goalText, key, minState, pct, rate, scheduled, streak, value } from "./stats";
-import { AIProvider, DATE, LOCAL_DEFAULTS } from "./types";
+import { AIProvider, DATE, LOCAL_DEFAULTS, Moment } from "./types";
 
 /* The coach runs Claude Code on this computer (`claude -p`), so it uses the
  * Claude subscription you're logged into there. Desktop only. */
@@ -11,20 +10,16 @@ let shellEnv: { path: string; bins: Record<string, string> } | null = null;
 
 interface NodeMods { cp: typeof import("child_process"); fs: typeof import("fs"); os: typeof import("os"); path: typeof import("path") }
 /** Node modules, loaded only on desktop and only when the coach runs, so the plugin still loads on mobile. */
-function node(): NodeMods {
+async function node(): Promise<NodeMods> {
   if (!Platform.isDesktopApp) throw new Error("This AI option needs the desktop app.");
-  return {
-    cp: require("child_process") as NodeMods["cp"],
-    fs: require("fs") as NodeMods["fs"],
-    os: require("os") as NodeMods["os"],
-    path: require("path") as NodeMods["path"],
-  };
+  const [cp, fs, os, path] = await Promise.all([import("child_process"), import("fs"), import("os"), import("path")]);
+  return { cp, fs, os, path };
 }
 
 /** Ask the user's login shell for its PATH and where the CLIs are (Obsidian doesn't inherit PATH on macOS). */
-function readShell(): Promise<{ path: string; bins: Record<string, string> }> {
-  if (shellEnv) return Promise.resolve(shellEnv);
-  const { cp } = node();
+async function readShell(): Promise<{ path: string; bins: Record<string, string> }> {
+  if (shellEnv) return shellEnv;
+  const { cp } = await node();
   const sh = process.env.SHELL || (process.platform === "darwin" ? "/bin/zsh" : "/bin/bash");
   return new Promise((resolve) => {
     cp.execFile(sh, ["-ilc", 'echo "__APOLLO__$PATH"; echo "__claude__$(command -v claude)"; echo "__codex__$(command -v codex)"'], { timeout: 8000 }, (_err, out) => {
@@ -44,7 +39,7 @@ function readShell(): Promise<{ path: string; bins: Record<string, string> }> {
 /** Find a command-line tool ("claude" or "codex"): the configured path, the usual install spots, or the login shell. */
 export async function findCli(name: "claude" | "codex", configured: string): Promise<string | null> {
   if (!Platform.isDesktopApp) return null;
-  const { fs, os, path } = node();
+  const { fs, os, path } = await node();
   const home = os.homedir();
   const expand = (p: string) => (p.startsWith("~") ? path.join(home, p.slice(1)) : p);
   if (configured.trim()) return fs.existsSync(expand(configured.trim())) ? expand(configured.trim()) : null;
@@ -61,7 +56,7 @@ export async function findCli(name: "claude" | "codex", configured: string): Pro
 export const findClaude = (configured: string) => findCli("claude", configured);
 
 async function envFor(claude: string): Promise<NodeJS.ProcessEnv> {
-  const { os, path } = node();
+  const { os, path } = await node();
   const home = os.homedir();
   const s = await readShell();
   const extra = [path.dirname(claude), path.join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
@@ -70,9 +65,10 @@ async function envFor(claude: string): Promise<NodeJS.ProcessEnv> {
 }
 
 /** Run a CLI with the prompt as an argument and the data on stdin; resolves with stdout. */
-function spawnCli(bin: string, args: string[], stdin: string, timeoutMs: number, label: string): Promise<string> {
-  const { cp, os } = node();
-  return envFor(bin).then((env) => new Promise((resolve, reject) => {
+async function spawnCli(bin: string, args: string[], stdin: string, timeoutMs: number, label: string): Promise<string> {
+  const { cp, os } = await node();
+  const env = await envFor(bin);
+  return new Promise((resolve, reject) => {
     // Run from a temp folder so it doesn't pick up a project's CLAUDE.md / AGENTS.md.
     const child = cp.spawn(bin, args, { cwd: os.tmpdir(), env, stdio: ["pipe", "pipe", "pipe"] });
     let out = "", err = "";
@@ -87,7 +83,7 @@ function spawnCli(bin: string, args: string[], stdin: string, timeoutMs: number,
     });
     child.stdin.write(stdin);
     child.stdin.end();
-  }));
+  });
 }
 
 export async function runClaude(claude: string, instruction: string, stdin: string, model: string, timeoutMs = 240000): Promise<string> {
@@ -108,7 +104,7 @@ export async function runClaude(claude: string, instruction: string, stdin: stri
 }
 
 export async function runCodex(codex: string, instruction: string, stdin: string, model: string, timeoutMs = 240000): Promise<string> {
-  const { fs, os, path } = node();
+  const { fs, os, path } = await node();
   const outFile = path.join(os.tmpdir(), `apollo-codex-${Date.now()}.txt`);
   // Codex wants a git repo unless told otherwise; it runs read-only by default.
   const args = ["exec", "--skip-git-repo-check", "--ephemeral", "-o", outFile];

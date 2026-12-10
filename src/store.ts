@@ -151,6 +151,14 @@ export class Store extends Events {
     this.changed();
   }
 
+  reorderHabit(from: number, to: number) {
+    const a = this.data.habits;
+    if (from < 0 || from >= a.length || to < 0 || to >= a.length || from === to) return;
+    const [h] = a.splice(from, 1);
+    a.splice(to, 0, h);
+    this.changed();
+  }
+
   // ── coach ──
   addCoach(e: CoachEntry) {
     this.data.coach.unshift(e);
