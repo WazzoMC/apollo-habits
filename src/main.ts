@@ -188,6 +188,12 @@ export default class ApolloPlugin extends Plugin {
     this.registerEvent(this.app.vault.on("rename", (f, old) => onFile(f, old)));
 
     this.app.workspace.onLayoutReady(async () => {
+      try {
+        const moved = await this.store.migrateToNote(this.settings.dataFile);
+        if (moved !== this.settings.dataFile) { this.settings.dataFile = moved; await this.saveData(this.settings); }
+      } catch (e) {
+        console.error("Apollo: couldn't move the data into a note", e);
+      }
       await this.store.load(this.settings.dataFile);
       window.setTimeout(() => this.maybeDailyCoach(), 15000);
     });

@@ -46,8 +46,23 @@ function sanitize(raw: unknown): ApolloData {
   };
 }
 
+const NOTE_HEADER = "%% Apollo Habits keeps your habits, log and coach messages in this note. Change habits in Settings → Apollo Habits rather than here. %%";
+
+/** The data is JSON. In a .md note it sits in a ```json block, so every sync method carries it like any other note. */
+export function encode(data: ApolloData, path: string): string {
+  const json = JSON.stringify(data, null, 2);
+  return path.endsWith(".md") ? `${NOTE_HEADER}\n\n\`\`\`json\n${json}\n\`\`\`\n` : json;
+}
+
+export function decode(text: string, path: string): unknown {
+  if (!path.endsWith(".md")) return JSON.parse(text) as unknown;
+  const m = /```json[^\n]*\n([\s\S]*?)\n```/.exec(text);
+  if (!m) throw new Error("no ```json block found in the note");
+  return JSON.parse(m[1]) as unknown;
+}
+
 /**
- * Everything lives in one JSON file inside the vault (path set in settings),
+ * Everything lives in one note inside the vault (path set in settings),
  * so it syncs and backs up with the vault and survives uninstalling the plugin.
  */
 export class Store extends Events {
@@ -68,7 +83,7 @@ export class Store extends Events {
       if (await a.exists(this.path)) {
         const text = await a.read(this.path);
         this.lastText = text;
-        this.data = sanitize(JSON.parse(text) as unknown);
+        this.data = sanitize(decode(text, this.path));
         this.error = "";
       } else {
         this.data = fresh();
@@ -90,7 +105,7 @@ export class Store extends Events {
       const text = await this.app.vault.adapter.read(this.path);
       if (text === this.lastText) return;
       this.lastText = text;
-      this.data = sanitize(JSON.parse(text) as unknown);
+      this.data = sanitize(decode(text, this.path));
       this.error = "";
       this.trigger("change");
     } catch (e) { console.error("Apollo: reload failed", e); }
@@ -101,7 +116,7 @@ export class Store extends Events {
     const a = this.app.vault.adapter;
     const dir = this.path.split("/").slice(0, -1).join("/");
     if (dir && !(await a.exists(dir))) await a.mkdir(dir);
-    const text = JSON.stringify(this.data, null, 2);
+    const text = encode(this.data, this.path);
     this.lastWrite = Date.now();
     this.lastText = text;
     await a.write(this.path, text);
@@ -110,6 +125,24 @@ export class Store extends Events {
   save() {
     if (this.timer) window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => { this.timer = null; this.write().catch(console.error); }, 400);
+  }
+
+  /**
+   * Older versions kept the data in a .json file, which Obsidian Sync skips unless "Sync all other types"
+   * is on. Move it into a .md note next to it (keeping the old file as .json.bak) and return the new path.
+   */
+  async migrateToNote(path: string): Promise<string> {
+    // Works from either name, so users who never saved settings (old default habits.json) are moved too.
+    if (!/\.(json|md)$/.test(path)) return path;
+    const a = this.app.vault.adapter;
+    const md = normalizePath(path).replace(/\.json$/, ".md");
+    const json = md.replace(/\.md$/, ".json");
+    if (await a.exists(md)) return md;
+    if (!(await a.exists(json))) return md;
+    const data = sanitize(JSON.parse(await a.read(json)) as unknown);
+    await a.write(md, encode(data, md));
+    await a.rename(json, json + ".bak");
+    return md;
   }
 
   async flush() {

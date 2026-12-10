@@ -1,7 +1,7 @@
 {
   "id": "apollo-habits",
   "name": "Apollo Habits",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "minAppVersion": "1.13.0",
   "description": "A calm habits page with streaks, charts, photos and messages, plus an optional AI coach that runs on Claude Code, Codex or a local model.",
   "author": "Alex Marinescu",

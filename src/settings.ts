@@ -93,7 +93,7 @@ export class ApolloSettingTab extends PluginSettingTab {
     const s = p.settings as unknown as SettingsRecord;
     let v: unknown = typeof value === "string" ? value.trim() : value;
     if (key === "localCtx") v = Number(value);
-    if (key === "dataFile" && !v) v = "Apollo/habits.json";
+    if (key === "dataFile" && !v) v = "Apollo/habits.md";
     if (key === "aiProvider") {
       const next = v as AIProvider;
       // Swap in the right default address/model when moving between local servers.
@@ -146,12 +146,12 @@ export class ApolloSettingTab extends PluginSettingTab {
         { name: "Messages folder", desc: "Notes in this folder: every line is one short message, shown on the page. Click it for another. Empty = none.", control: { type: "folder", key: "messagesFolder", placeholder: "Folder" } },
         {
           name: "Data file",
-          desc: "Your habits and log live in this JSON file in your vault. Change the path, then press Load to switch to that file (a new one is created if missing).",
+          desc: "Your habits, log and coach messages live in this note (the data sits in a json block inside it), so they sync and back up like any other note. Change the path, then press Load to switch to that note (a new one is created if missing).",
           render: (setting) => {
             let path = set().dataFile;
             setting.addText((t) => t.setValue(path).onChange((v) => { path = v.trim(); }));
             setting.addButton((b) => b.setButtonText("Load").onClick(async () => {
-              set().dataFile = path || "Apollo/habits.json";
+              set().dataFile = path || "Apollo/habits.md";
               await p.saveSettings();
               await p.store.flush();
               await p.store.load(set().dataFile);

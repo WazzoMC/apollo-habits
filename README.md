@@ -8,7 +8,7 @@ A calm, minimal habits page for Obsidian.
 - **Home view**: put a code block with the language `apollo` in any note for a small version (status, streak, today's habits, week strip). Use `apollo` with the word `full` inside for the whole page.
 - **Photos and messages** from folders you pick (every line of every note in the messages folder is one message).
 - **Coach (optional)**: an AI reads your last few weeks of habits and writes a short message on the page every morning (while Obsidian is open), answers suggested questions (⭐ Rate my day, 🧭 Get back on track…) and chats with you. Optionally it also reads your recent daily notes. Pick **Claude Code**, **Codex**, or a **local AI** (Ollama / LM Studio) that never sends anything off your computer. See [Setting up the coach](#setting-up-the-coach).
-- **Your data stays yours**: everything is in one JSON file in your vault (default `Apollo/habits.json`), so it syncs and backs up with the vault and survives uninstalling the plugin.
+- **Your data stays yours**: everything is in one ordinary note in your vault (default `Apollo/habits.md`, the data sits in a `json` block inside it). Because it's a normal note, Obsidian Sync, iCloud, Git and every other sync method carry it with no extra settings, and it survives uninstalling the plugin.
 
 Works on desktop and mobile (the coach is desktop only).
 
@@ -63,7 +63,7 @@ If you turn on **Read my daily notes**, those notes go wherever the habit data g
 
 | What | Where |
 |---|---|
-| Your habits, your log and the coach's messages (last 30) | One JSON file in your vault (Settings → Apollo Habits → **Data file**, default `Apollo/habits.json`). It syncs and backs up with your vault. |
+| Your habits, your log and the coach's messages (last 30) | One note in your vault (Settings → Apollo Habits → **Data file**, default `Apollo/habits.md`). It syncs and backs up like any other note. Versions before 0.1.3 used a `.json` file; Apollo moves it into the note by itself and keeps the old file as `.json.bak`. |
 | Plugin settings | `.obsidian/plugins/apollo-habits/data.json` |
 | Chat with the coach | Only in memory while Obsidian is open. **New chat** or restarting clears it. |
 | Photos and messages | The folders you pick. Apollo only reads them. |
@@ -79,7 +79,10 @@ If you turn on **Read my daily notes**, those notes go wherever the habit data g
 - **Files outside the vault (desktop only, coach only):** to run Claude Code or Codex, Apollo looks for the program in the usual install folders, asks your login shell where it is, runs it from your system's temporary folder, and reads Codex's answer from a temporary file it then deletes.
 - No ads, no telemetry, no account needed for the plugin itself. Open source under the MIT license.
 
-## Build
+## Build from source (developers only)
+
+You don't need this to use Apollo: install it from **Settings → Community plugins → Browse** and Obsidian downloads the finished files. This is only for changing the code.
+
 
 ```
 npm install
@@ -88,7 +91,9 @@ npm run build      # → main.js
 
 Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/apollo-habits/` and enable it.
 
-## Data file format
+## Data format
+
+Inside the note, in a ```` ```json ```` block:
 
 ```json
 {

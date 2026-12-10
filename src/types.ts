@@ -81,7 +81,7 @@ export interface ApolloSettings {
 }
 
 export const DEFAULT_SETTINGS: ApolloSettings = {
-  dataFile: "Apollo/habits.json",
+  dataFile: "Apollo/habits.md",
   photosFolder: "",
   messagesFolder: "",
   coachEnabled: false,
