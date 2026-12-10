@@ -83,7 +83,7 @@
 /* coach */
 .apollo-coach-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .apollo-coach-title { font-weight: 600; }
-.apollo-coach-head .apollo button.apollo-btn { margin-left: auto; }
+.apollo .apollo-coach-head button.apollo-btn { margin-left: auto; }
 .apollo button.apollo-btn { border-radius: 999px; padding: 4px 14px; height: auto; font-size: var(--font-ui-small); }
 .apollo-coach-body p { margin: 0.35em 0; }
 .apollo-coach-body { line-height: 1.55; }

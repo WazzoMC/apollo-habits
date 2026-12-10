@@ -1,6 +1,6 @@
 {
   "name": "apollo-habits",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A calm habits page with streaks, charts, photos and messages, plus an optional AI coach that runs on Claude Code, Codex or a local model.",
   "main": "main.js",
   "scripts": {

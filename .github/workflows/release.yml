@@ -20,6 +20,9 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run build
+      - name: Check main.js only uses require() (Obsidian can't load import() of Node modules)
+        run: |
+          if grep -q 'import("' main.js; then echo "main.js contains a dynamic import()"; exit 1; fi
       - name: Check the tag matches manifest.json
         run: |
           v=$(node -p "require('./manifest.json').version")
