@@ -1,4 +1,5 @@
-import { App, Modal, Notice, Platform, PluginSettingTab, Setting, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionList, moment } from "obsidian";
+import { App, Modal, Notice, Platform, PluginSettingTab, Setting, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionList } from "obsidian";
+import { moment } from "./time";
 import type ApolloPlugin from "./main";
 import { makeId } from "./store";
 import { daysText, goalText } from "./stats";

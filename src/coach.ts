@@ -1,4 +1,5 @@
-import { moment, Platform, requestUrl, RequestUrlResponse, TFile } from "obsidian";
+import { Platform, requestUrl, RequestUrlResponse, TFile } from "obsidian";
+import { moment } from "./time";
 import type ApolloPlugin from "./main";
 import { bestStreak, counts, daysText, firstDay, goalText, key, minState, pct, rate, scheduled, streak, value } from "./stats";
 import { AIProvider, DATE, LOCAL_DEFAULTS, Moment } from "./types";
@@ -11,9 +12,11 @@ let shellEnv: { path: string; bins: Record<string, string> } | null = null;
 interface NodeMods { cp: typeof import("child_process"); fs: typeof import("fs"); os: typeof import("os"); path: typeof import("path") }
 /** Node modules, loaded only on desktop and only when the coach runs, so the plugin still loads on mobile. */
 async function node(): Promise<NodeMods> {
-  if (!Platform.isDesktopApp) throw new Error("This AI option needs the desktop app.");
-  const [cp, fs, os, path] = await Promise.all([import("child_process"), import("fs"), import("os"), import("path")]);
-  return { cp, fs, os, path };
+  if (Platform.isDesktop) {
+    const [cp, fs, os, path] = await Promise.all([import("child_process"), import("fs"), import("os"), import("path")]);
+    return { cp, fs, os, path };
+  }
+  throw new Error("This AI option needs the desktop app.");
 }
 
 /** Ask the user's login shell for its PATH and where the CLIs are (Obsidian doesn't inherit PATH on macOS). */

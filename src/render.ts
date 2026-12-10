@@ -1,4 +1,5 @@
-import { Component, MarkdownRenderer, moment, setIcon } from "obsidian";
+import { Component, MarkdownRenderer, setIcon } from "obsidian";
+import { moment } from "./time";
 import type ApolloPlugin from "./main";
 import { heatmap, lineChart } from "./charts";
 import {

@@ -1,7 +1,5 @@
-import {
-  Component, FuzzySuggestModal, ItemView, MarkdownRenderChild, Modal, Notice, Platform, Plugin, Setting,
-  TAbstractFile, TFile, TFolder, Vault, WorkspaceLeaf, moment,
-} from "obsidian";
+import { Component, FuzzySuggestModal, ItemView, MarkdownRenderChild, Modal, Notice, Platform, Plugin, Setting, TAbstractFile, TFile, TFolder, Vault, WorkspaceLeaf } from "obsidian";
+import { moment } from "./time";
 import { ApolloSettings, DEFAULT_SETTINGS, DATE, Habit } from "./types";
 import { Store } from "./store";
 import { PageState, Renderer } from "./render";

@@ -1,4 +1,5 @@
-import { App, Events, normalizePath, TAbstractFile, moment } from "obsidian";
+import { App, Events, normalizePath, TAbstractFile } from "obsidian";
+import { moment } from "./time";
 import { ApolloData, CoachEntry, DATE, Habit, LogValue } from "./types";
 
 const STARTER: Omit<Habit, "id">[] = [
